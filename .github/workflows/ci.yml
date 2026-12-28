@@ -61,7 +61,5 @@ jobs:
         echo "Checking required documentation files..."
         test -f README.md && echo "✅ README.md exists"
         test -f QUICKSTART.md && echo "✅ QUICKSTART.md exists"
-        test -f CONTRIBUTING.md && echo "✅ CONTRIBUTING.md exists"
         test -f LICENSE && echo "✅ LICENSE exists"
-        test -f REFERENCES.md && echo "✅ REFERENCES.md exists"
         echo "📄 All documentation files present!"

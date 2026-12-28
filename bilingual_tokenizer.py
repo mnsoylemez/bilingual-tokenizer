@@ -29,7 +29,7 @@ from typing import List, Dict, Tuple, Optional, Set
 from collections import Counter, defaultdict
 from dataclasses import dataclass, asdict
 import numpy as np
-from tokenizers import Tokenizer, models, trainers, pre_tokenizers
+from tokenizers import Tokenizer, models, trainers, pre_tokenizers, decoders
 from tokenizers.trainers import BpeTrainer
 import matplotlib.pyplot as plt
 
@@ -111,9 +111,10 @@ class BilingualTokenizerTrainer:
         lines = [line.strip() for line in lines if line.strip()]
         
         if sample_ratio < 1.0:
-            n_samples = int(len(lines) * sample_ratio)
+            n_total = len(lines)
+            n_samples = int(n_total * sample_ratio)
             lines = random.sample(lines, n_samples)
-            print(f"   Sampled {n_samples:,} / {len(lines):,} lines")
+            print(f"   Sampled {n_samples:,} / {n_total:,} lines")
         
         print(f"   Loaded {len(lines):,} lines")
         return lines
@@ -181,6 +182,7 @@ class BilingualTokenizerTrainer:
         
         tokenizer = Tokenizer(models.BPE(unk_token="[UNK]"))
         tokenizer.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+        tokenizer.decoder = decoders.ByteLevel()
         
         trainer = BpeTrainer(
             vocab_size=vocab_size,
@@ -281,6 +283,7 @@ class BilingualTokenizerTrainer:
         
         tokenizer = Tokenizer(models.BPE(unk_token="[UNK]"))
         tokenizer.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+        tokenizer.decoder = decoders.ByteLevel()
         
         trainer = BpeTrainer(
             vocab_size=adjusted_vocab_size,
