@@ -516,12 +516,9 @@ class BilingualTokenizerTrainer:
 
 ## Summary
 
-This tokenizer was trained using a hybrid frozen vocabulary approach, combining:
-1. Language-specific core vocabularies (high-frequency tokens)
-2. Shared vocabulary learned from balanced bilingual corpus
-3. Alpha sampling for fair language representation
+This tokenizer is a BPE tokenizer trained on an alpha-sampled mix of the two corpora (alpha = {self.config.alpha}).
 
-The result is a tokenizer that provides balanced representation for both languages while maintaining efficient tokenization.
+The language-specific core vocabularies listed above were extracted from separate monolingual tokenizers for analysis. They are not frozen into the final vocabulary.
 """
         
         with open(path, 'w', encoding='utf-8') as f:
