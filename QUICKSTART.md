@@ -50,7 +50,8 @@ tokenizer = Tokenizer.from_file("my_tokenizer/tokenizer.json")
 
 # Tokenize text
 output = tokenizer.encode("Hello world! Merhaba dünya!")
-print(output.tokens)  # ['Hello', 'world', '!', 'Merhaba', 'dünya', '!']
+print(output.tokens)  # byte-level BPE pieces; 'Ġ' marks a preceding space
+print(tokenizer.decode(output.ids))  # back to the original text
 ```
 
 ## Advanced Options
@@ -102,19 +103,15 @@ my_tokenizer/
 
 ### Key Metrics to Check
 
-Open `ANALYSIS.md` and look for:
+Open `ANALYSIS.md` and look for the values below. The ranges are a rough guide, not results measured with this project:
 
 1. **Fertility** (lower is better):
-   - English: ~1.3 ✅
-   - Turkish: ~2.0-2.5 ✅
+   - English: ~1.3
+   - Turkish: ~2.0-2.5
 
-2. **Shared Tokens** (higher is better):
-   - Target: 20-30% ✅
+2. **Shared Tokens**: share of tokens used in both languages
 
-3. **Balance** (closer to 50-50 is better):
-   - English-dominant: ~40-50%
-   - Turkish-dominant: ~40-50%
-   - Shared: ~20-30%
+3. **Balance**: share of English-dominant and Turkish-dominant tokens (closer to each other is better)
 
 ## Integration Examples
 
@@ -154,8 +151,9 @@ class BilingualDataset(Dataset):
 ### Training a Model
 
 ```python
-from transformers import AutoModelForMaskedLM, Trainer
+from transformers import AutoModelForMaskedLM, PreTrainedTokenizerFast, Trainer
 
+# Sketch only: `config`, `training_args` and `train_dataset` must be defined by you.
 # Load model with custom tokenizer
 tokenizer = PreTrainedTokenizerFast(
     tokenizer_file="my_tokenizer/tokenizer.json"
@@ -169,7 +167,6 @@ trainer = Trainer(
     model=model,
     args=training_args,
     train_dataset=train_dataset,
-    tokenizer=tokenizer,
 )
 trainer.train()
 ```
@@ -191,18 +188,12 @@ Increase `--min-frequency`:
 ### "Languages very imbalanced"
 Lower `--alpha`:
 ```bash
---alpha 0.5  # maximum balancing
-```
-
-### "Not enough shared tokens"
-Decrease core sizes:
-```bash
---lang1-core 1000 --lang2-core 1000
+--alpha 0.5  # stronger balancing; 0 gives equal shares
 ```
 
 ## Next Steps
 
-1. **Read the full README**: Learn about the research
+1. **Read the full README**: Learn how it works and what is not implemented yet
 2. **Check examples.py**: See advanced usage patterns
 3. **Read ANALYSIS.md**: Understand your tokenizer's behavior
 4. **Experiment**: Try different configurations
@@ -210,7 +201,6 @@ Decrease core sizes:
 ## Getting Help
 
 - **Issues**: [GitHub Issues](https://github.com/mnsoylemez/bilingual-tokenizer/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/mnsoylemez/bilingual-tokenizer/discussions)
 - **Email**: soylemeznurhan@gmail.com
 
 ---

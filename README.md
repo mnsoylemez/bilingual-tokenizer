@@ -2,7 +2,7 @@
 
 An approach for training balanced bilingual BPE tokenizers that provide fair representation across languages while maintaining tokenization efficiency.
 
-[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 ## 🎯 The Problem
@@ -15,6 +15,8 @@ Traditional multilingual tokenizers suffer from **tokenization unfairness**:
 
 ### Real-World Impact
 
+Illustrative example (not output of this tokenizer):
+
 ```python
 # English (well-represented)
 "Hello world" → ["Hello", "world"]  # 2 tokens ✅
@@ -23,21 +25,24 @@ Traditional multilingual tokenizers suffer from **tokenization unfairness**:
 "Merhaba dünya" → ["Mer", "##ha", "##ba", "dün", "##ya"]  # 5 tokens ❌
 ```
 
-This 2.5× fertility ratio means:
+A fertility ratio like this means:
 - **Higher inference costs** for Turkish users
 - **Shorter context windows** (fewer actual words fit)
 - **Worse model performance** on Turkish tasks
 
 ## 💡 My Solution: Hybrid Frozen Vocabulary
 
-I implement a **hybrid frozen vocabulary approach** inspired by recent NLP research:
+The goal is a **hybrid frozen vocabulary approach**. The current code implements part of it:
 
-### Key Innovation
+### What the code does today
 
-1. **Language-Specific Core Vocabularies**: Extract high-frequency tokens from each language independently
-2. **Frozen Representation**: Guarantee these core tokens appear in the final vocabulary
-3. **Balanced Learning**: Train remaining vocabulary on alpha-sampled balanced corpus
-4. **Fair Resource Allocation**: Each language gets guaranteed vocabulary budget
+1. **Language-Specific Core Vocabularies**: Trains a monolingual BPE tokenizer per language and extracts the most frequent tokens of each. They are saved to `core_tokens.json` together with their overlap.
+2. **Balanced Learning**: Trains the final BPE tokenizer on an alpha-sampled mix of the two corpora.
+
+### What is not implemented yet
+
+- **Freezing the core tokens**: The core vocabularies are not forced into the final vocabulary. The final tokenizer is a standard BPE tokenizer trained on the sampled corpus; the core tokens are only reported. There is therefore no guaranteed per-language vocabulary budget.
+- **`balance_ratio`**: The setting exists in `BilingualConfig` but is not used.
 
 ### Architecture
 
@@ -63,46 +68,47 @@ I implement a **hybrid frozen vocabulary approach** inspired by recent NLP resea
                    │
                    ▼
          ┌──────────────────┐
-         │ Frozen Vocab     │
+         │ Core Vocab       │
          │ (~4K tokens)     │
-         │ Overlap merged   │
+         │ Saved, not frozen│
          └────────┬─────────┘
                   │
       ┌───────────▼──────────┐
       │ Alpha-Sampled        │
       │ Balanced Corpus      │
-      │ (50-50 or custom)    │
+      │ (ratio set by alpha) │
       └───────────┬──────────┘
                   │
                   ▼
          ┌────────────────┐
          │ Final BPE      │
          │ 32K tokens     │
-         │ Core + Learned │
+         │ Plain BPE      │
          └────────────────┘
 ```
 
 ## 🔬 Research Foundation
 
-This implementation is based on cutting-edge research in multilingual NLP:
+Alpha sampling follows the exponentially smoothed language sampling used for multilingual models such as mBERT and mT5.
 
-### Why This Approach Works(Hopefully)
+### Design Goals
 
-Unlike naive joint training or simple vocabulary merging, my hybrid approach:
+These are the aims of the approach. They have not been measured in this repository, and the freezing step they rely on is not implemented yet:
 
-- ✅ **Preserves linguistic structure** of each language
-- ✅ **Guarantees representation** for critical tokens
-- ✅ **Enables cross-lingual transfer** through shared tokens
-- ✅ **Balances fertility** across languages
-- ✅ **Maintains natural token hierarchies** (important for curriculum learning)
+- **Preserve linguistic structure** of each language
+- **Keep representation** for frequent tokens of both languages
+- **Enable cross-lingual transfer** through shared tokens
+- **Balance fertility** across languages
 
 ## 🚀 Quick Start
 
 ### Installation
 
 ```bash
-pip install tokenizers numpy matplotlib
+pip install -r requirements.txt
 ```
+
+`tokenizers` must be below 1.0: version 1.0 removed the training module this project uses.
 
 ### Basic Usage
 
@@ -157,17 +163,15 @@ The trainer automatically generates comprehensive analysis:
 ### Fertility Analysis
 - **Fertility**: tokens per word (lower is better)
 - **Characters per Token**: compression efficiency
-- **Benchmark**: English ~1.3, Turkish ~2.0-2.5
+- **Rough guide** (not a result measured with this project): English ~1.3, Turkish ~2.0-2.5
 
 ### Vocabulary Distribution
 - **Language-dominant tokens**: primarily used in one language
-- **Shared tokens**: cross-lingual semantic overlap
-- **Balance ratio**: fairness indicator
+- **Shared tokens**: used in both languages
 
 ### Core Vocabulary Analysis
-- **Coverage**: how many core tokens from each language
-- **Overlap**: shared high-frequency tokens
-- **Efficiency**: token reuse across languages
+- **Core size**: number of core tokens extracted for each language
+- **Overlap**: core tokens the two languages have in common
 
 ## 🎛️ Configuration Options
 
@@ -179,23 +183,23 @@ lang1_core_size=2000,      # Core tokens for language 1
 lang2_core_size=2000,      # Core tokens for language 2
 ```
 
-**Guidelines:**
-- Core size: 5-10% of total vocab
-- Larger core = more language-specific tokens
-- Smaller core = more shared tokens
+**Note:** The core sizes change what is written to `core_tokens.json` and the reported overlap. They do not change the final tokenizer, because the core tokens are not frozen into it (see above).
 
 ### Alpha Sampling
 
 ```python
-alpha=0.7,  # Range: 0.5-1.0
+alpha=0.7,  # Range: 0-1.0
 ```
 
-**Effect:**
-- `alpha=1.0`: Natural corpus proportions
-- `alpha=0.7`: Moderate balancing (recommended)
-- `alpha=0.5`: Maximum balancing (equal probability)
+**Effect** (shares for a corpus pair with a 10:1 line ratio):
+- `alpha=1.0`: Natural corpus proportions (91% / 9%)
+- `alpha=0.7`: Moderate balancing (83% / 17%), the default
+- `alpha=0.5`: Stronger balancing (76% / 24%)
+- `alpha=0.0`: Equal shares (50% / 50%)
 
 **Formula:** `p(L) = (n(L)/N)^α / Σ(n(L')/N)^α`
+
+The sampled corpus has about twice as many lines as the smaller corpus, split between the languages by these shares (capped at each corpus size). With `alpha` above 0 the smaller language therefore contributes only part of its lines.
 
 ### Balance Ratio
 
@@ -203,7 +207,7 @@ alpha=0.7,  # Range: 0.5-1.0
 balance_ratio=0.5,  # 0.5 = 50-50 split
 ```
 
-Fine-tune the target language ratio in the balanced corpus.
+This setting is accepted by `BilingualConfig` but is not used by the code yet; the ratio is determined by `alpha` only.
 
 ## 📈 Output Files
 
@@ -217,6 +221,8 @@ output/
 ```
 
 ### Example Analysis Report
+
+The layout below is illustrative; the numbers are placeholders, not measured results.
 
 ```markdown
 # Bilingual Tokenizer Analysis Report
@@ -253,8 +259,7 @@ output/
 config = BilingualConfig(
     lang1_corpus="high_resource.txt",  # 1M lines
     lang2_corpus="low_resource.txt",   # 100K lines
-    alpha=0.5,  # Strong balancing
-    balance_ratio=0.5,
+    alpha=0.5,  # Stronger balancing
 )
 ```
 
@@ -267,7 +272,7 @@ config = BilingualConfig(
     lang2_corpus="russian.txt",
     lang1_name="English",
     lang2_name="Russian",
-    lang1_core_size=3000,  # Increase for script diversity
+    lang1_core_size=3000,
     lang2_core_size=3000,
 )
 ```
@@ -302,7 +307,7 @@ If you use this tokenizer in your research, please cite:
 ```bibtex
 @software{bilingual_tokenizer,
   author = {[M. Nurhan Söylemez]},
-  title = {Bilingual Hybrid Tokenizer: Research-Backed Balanced Tokenization},
+  title = {Bilingual Hybrid Tokenizer: Balanced Bilingual BPE Tokenization},
   year = {2026},
   url = {https://github.com/mnsoylemez/bilingual-tokenizer}
 }
